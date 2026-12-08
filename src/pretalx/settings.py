@@ -87,6 +87,7 @@ LOCAL_APPS = [
     "pretalx.agenda",
     "pretalx.cfp",
     "pretalx.orga",
+    "pretalx.devicehandover",
 ]
 FALLBACK_APPS = [
     "django.forms",

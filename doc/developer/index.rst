@@ -21,5 +21,6 @@ documentation to help the next one who is running into the same problem. 😉
    contributing
    translating
    concepts
+   device_handover
    interfaces/index
    plugins/index

@@ -556,6 +556,11 @@ urlpatterns = [
                     schedule.ScheduleWarnings.as_view(),
                     name="schedule.api.warnings",
                 ),
+                # Device handover sheet for shared interpretation equipment.
+                path(
+                    "device-handover/",
+                    include("pretalx.devicehandover.orga_urls"),
+                ),
             ]
         ),
     ),

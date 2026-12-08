@@ -1,0 +1,235 @@
+
+==============================================================================
+  0. 初始化 Pretalx 后端（SQLite + 全部迁移）
+==============================================================================
+  数据库: /tmp/devicehandover-demo/demo.sqlite3
+
+==============================================================================
+  1. 从真实议程发布入口发布版本 v1
+==============================================================================
+  POST /orga/event/device-demo/schedule/release  (logged in as 总控 master@demo.local)
+  [PASS] 真实发布入口返回 302 重定向（实际 302）
+  [PASS] Schedule v1 已标记 published
+  [PASS] 交接单已随发布信号对账，当前版本=v1，board rev=1
+
+==============================================================================
+  2. 总控录入设备、指定经办人，并给公开议程报告指派设备（API）
+==============================================================================
+    master  POST /devices/                                  -> 201 OK
+  [PASS] 创建设备 D-001
+    master  POST /devices/                                  -> 201 OK
+  [PASS] 创建设备 D-002
+    master  POST /devices/                                  -> 201 OK
+  [PASS] 创建设备 D-003
+    master  POST /devices/                                  -> 201 OK
+  [PASS] 创建设备 D-004
+    master  POST /devices/                                  -> 201 OK
+  [PASS] 创建设备 D-005
+    master  POST /devices/                                  -> 201 OK
+  [PASS] 创建设备 D-006
+    master  POST /handlers/                                 -> 201 OK
+  [PASS] 指定经办人 warehouse@demo.local -> warehouse（库房）
+    master  POST /handlers/                                 -> 201 OK
+  [PASS] 指定经办人 hall1@demo.local -> room:r1
+    master  POST /handlers/                                 -> 201 OK
+  [PASS] 指定经办人 hall2@demo.local -> room:r2
+    master  POST /handlers/                                 -> 201 OK
+  [PASS] 指定经办人 hall3@demo.local -> room:r3
+    master  POST /handlers/                                 -> 201 OK
+  [PASS] 指定经办人 hall4@demo.local -> room:r4
+    master  POST /handlers/                                 -> 201 OK
+  [PASS] 指定经办人 hall5@demo.local -> room:r5
+    master  POST /assignments/                              -> 201 OK
+  [PASS] 指派 TALK-A -> D-001
+    master  POST /assignments/                              -> 201 OK
+  [PASS] 指派 TALK-B -> D-002
+    master  POST /assignments/                              -> 201 OK
+  [PASS] 指派 TALK-C1 -> D-003
+    master  POST /assignments/                              -> 201 OK
+  [PASS] 指派 TALK-C2 -> D-003
+    master  POST /assignments/                              -> 201 OK
+  [PASS] 指派 TALK-U -> D-004
+    master  POST /assignments/                              -> 201 OK
+  [PASS] 指派 TALK-F1 -> D-005
+    master  POST /assignments/                              -> 201 OK
+  [PASS] 指派 TALK-F2 -> D-005
+  [PASS] 同厅相邻的 C2 自动建立留场接续关系（不再要求库房二次交出）
+
+==============================================================================
+  3. 版本 v2 发布前：完成情形一/三的签收，制造情形二的在途状态
+==============================================================================
+
+--- 情形一 A（TALK-A / D-001 / 1号厅）：库房交出 -> 1号厅签收
+    wh      POST /orders/1/give/                            -> 200 OK
+  [PASS] 库房确认交出 D-001
+    h1      POST /orders/1/receive/                         -> 200 OK
+  [PASS] 1号厅确认接收 D-001，A 已就绪
+
+--- 情形二 B（TALK-B / D-002 / 1号厅）：库房已交出，1号厅尚未接收（设备在途）
+    wh      POST /orders/2/give/                            -> 200 OK
+  [PASS] 库房确认交出 D-002（此后 1号厅未签收）
+
+--- 情形三 C（TALK-C1/C2 / D-003 / 3号厅）：C1 完成签收，C2 等待留场接续
+    wh      POST /orders/3/give/                            -> 200 OK
+  [PASS] 库房确认交出 D-003（第一场 C1）
+    h3      POST /orders/3/receive/                         -> 200 OK
+  [PASS] 3号厅签收 C1 的 D-003
+
+--- 无关报告 U（TALK-U / D-004 / 4号厅）：同样已签收（用于验证改时间不失效）
+    wh      POST /orders/5/give/                            -> 200 OK
+    h4      POST /orders/5/receive/                         -> 200 OK
+
+==============================================================================
+  4. 议程草稿照常编辑，然后从真实入口发布版本 v2
+==============================================================================
+  草稿改动: A 换厅 1->2；B 换厅 1->2（在途）；U 仅改时间；F2 改时间后与 F1 重叠；C 不变
+  [PASS] 真实发布入口发布 v2 返回 302（实际 302）
+  [PASS] Schedule v2 已发布，议程照常上线（冲突不阻止发布）
+
+==============================================================================
+  5. 发布 v2 后：现场的唯一下一步 与 总控的就绪状态
+==============================================================================
+
+--- 情形一：换厅前已经签收（A：D-001 实际仍在旧厅 1号厅保管）
+  交接单 A: phase=wait_give, 计划会场=2号厅, 当前保管=1号厅
+  >> 1号厅现场下一步: 【1号厅 经办人（旧厅）】确认交出 D-001（跨厅移交）
+  >> 2号厅现场下一步: 暂无可执行步骤（必须等旧厅交出）
+  [PASS] A 的唯一下一步是旧厅 1号厅确认交出
+    h2      POST /orders/1/give/                            -> 403 OK
+  [PASS] 2号厅经办人不能替旧厅确认交出（地点鉴权）
+
+--- 情形二：换厅时设备在途（B：D-002 已交出、1号厅未接收，目的地改为 2号厅）
+  交接单 B: phase=wait_receive
+    有效腿: kind=out status=canceled recovery=False from=warehouse:None -> to=room:1号厅
+    有效腿: kind=return status=open recovery=True from=warehouse:None -> to=warehouse:None
+  >> 库房现场下一步: 【库房经办人】确认接收 D-002 回库（在途改址后的回收）
+  >> 旧目的地 1号厅: 旧交接单的收货步骤已作废，不能再确认
+  [PASS] B 的唯一下一步是库房接收回收（旧目的地不得继续收货）
+    h1      POST /orders/2/receive/                         -> 403 OK
+  [PASS] 旧厅 1号厅尝试确认收货被拒绝
+    wh      POST /orders/2/receive/                         -> 409 OK
+  [PASS] 使用过期/旧交接单令牌确认被拒绝（409）
+
+--- 情形三：同厅留场接续（C1/C2：D-003 同在 3号厅，时间首尾相接）
+  C1: phase=ready（已签收，设备在 3号厅）；next=device_continues_to_next_session
+  C2: phase=wait_continue continuation_of=TALK-C1
+  >> 3号厅现场下一步（C2）: 【3号厅 经办人】确认 D-003 同厅留场接续
+  [PASS] C2 的唯一下一步是 3号厅确认留场接续，无需回库
+
+--- 无关报告日程变更（U：仅时间调整）
+  U: phase=ready（签收记录仍然有效）；计划时间已更新为 2026-12-08T14:30:00+00:00
+  [PASS] 仅变更无关报告日程不使有效交接单/签收失效
+
+--- 冲突安排（F1/F2：D-005 时段重叠，议程照常发布）
+  F1 conflict=True with=['TALK-F2']
+  F2 conflict=True with=['TALK-F1']
+  F1 下一步 paused=True：【库房 经办人 / 库房】确认首次交出 D-005
+  [PASS] 总控处 F1/F2 被标明冲突待处理
+  [PASS] 冲突安排的新交出被暂停
+
+--- 总控看板（/board/）就绪状态
+  summary = {
+  "total": 7,
+  "ready": 2,
+  "waiting_give": 3,
+  "waiting_receive": 1,
+  "waiting_continue": 1,
+  "returned": 0,
+  "withdrawn": 0,
+  "conflict": 2
+}
+  仍在等待的报告:
+    - TALK-A  D-001 @ 2号厅    phase=wait_give     next=give conflict=False
+    - TALK-C2 D-003 @ 3号厅    phase=wait_continue next=continue conflict=False
+    - TALK-B  D-002 @ 2号厅    phase=wait_receive  next=receive conflict=False
+    - TALK-F1 D-005 @ 5号厅    phase=wait_give     next=give conflict=True
+    - TALK-F2 D-005 @ 5号厅    phase=wait_give     next=give conflict=True
+  [PASS] 看板冲突计数=2
+  [PASS] 总控能区分：A/B/C2/F1/F2 仍在等待，C1/U 已就绪
+
+--- 各地点经办人调用 /my-actions/ 看到的现场工单
+  wh  (warehouse:) -> [('TALK-B', 'D-002', 'receive'), ('TALK-F1', 'D-005', 'give'), ('TALK-F2', 'D-005', 'give')]
+  h1  (room:1号厅) -> [('TALK-A', 'D-001', 'give')]
+  h2  (room:2号厅) -> []
+  h3  (room:3号厅) -> [('TALK-C2', 'D-003', 'continue')]
+  h4  (room:4号厅) -> [('TALK-U', 'D-004', 'give')]
+  h5  (room:5号厅) -> []
+
+==============================================================================
+  6. 按现场唯一的下一步完成交接（重复/越权/旧单均无法再搬设备）
+==============================================================================
+
+--- 情形一收尾：旧厅 1号厅交出 -> 新厅 2号厅接收
+    h1      POST /orders/1/give/                            -> 200 OK
+  [PASS] 1号厅确认跨厅交出
+    h2      POST /orders/1/receive/                         -> 200 OK
+  [PASS] 2号厅接收 D-001，A 就绪
+
+--- 情形二收尾：库房回收 -> 重新派发给 2号厅 -> 2号厅接收
+    wh      POST /orders/2/receive/                         -> 200 OK
+  [PASS] 库房接收回收后，出现重新交出步骤
+    wh      POST /orders/2/give/                            -> 200 OK
+  [PASS] 库房向新目的地 2号厅重新交出 D-002
+    h2      POST /orders/2/receive/                         -> 200 OK
+  [PASS] 2号厅接收 D-002，B 就绪
+
+--- 情形三收尾：3号厅确认 C2 留场接续
+    h3      POST /orders/4/continue/                        -> 200 OK
+  [PASS] C2 留场接续确认完成，C2 就绪（无回库）
+    h3      POST /orders/4/continue/                        -> 409 OK
+  [PASS] 重复提交接续确认被拒绝
+
+--- 冲突规则：暂停新交出；回库仍可完成（U 走完回库）
+    wh      POST /orders/6/give/                            -> 409 OK
+  [PASS] 冲突未处理前 F1 的库房新交出被拦截（409）
+    h4      POST /orders/5/give/                            -> 200 OK
+  [PASS] U：4号厅确认交出回库（冲突期间回库不受阻）
+    wh      POST /orders/5/receive/                         -> 200 OK
+  [PASS] U：库房确认回库完成
+
+--- 总控处理冲突：把 F2 改派到备用机 D-006（F2 尚未发生交接，允许改派）
+    master  POST /assignments/                              -> 201 OK
+  [PASS] F2 改派 D-006 成功
+  [PASS] 冲突消除（看板 conflict=0）
+    wh      POST /orders/6/give/                            -> 200 OK
+  [PASS] 冲突消除后 F1 可正常交出 D-005
+    h5      POST /orders/6/receive/                         -> 200 OK
+    wh      POST /orders/7/give/                            -> 200 OK
+  [PASS] F2 用 D-006 正常交出
+    h5      POST /orders/7/receive/                         -> 200 OK
+
+==============================================================================
+  7. 最终总控看板：就绪状态一览
+==============================================================================
+  summary = {
+  "total": 7,
+  "ready": 6,
+  "waiting_give": 0,
+  "waiting_receive": 0,
+  "waiting_continue": 0,
+  "returned": 1,
+  "withdrawn": 0,
+  "conflict": 0
+}
+  报告       设备      会场     状态           就绪     下一步
+  TALK-A   D-001   2号厅    ready        是      give
+  TALK-B   D-002   2号厅    ready        是      give
+  TALK-C1  D-003   3号厅    ready        是      give
+  TALK-C2  D-003   3号厅    ready        是      give
+  TALK-F1  D-005   5号厅    ready        是      give
+  TALK-F2  D-006   5号厅    ready        是      give
+  TALK-U   D-004   4号厅    returned     否      —
+  [PASS] 六个现场报告全部就绪（A/B/C1/C2/F1/F2）
+  [PASS] U 已完成回库
+
+==============================================================================
+  演示结论
+==============================================================================
+  全部断言通过：两个议程版本均经真实发布入口发布；
+  换厅前签收(A)、在途改址(B)、同厅留场(C) 三种情形下，
+  现场始终只有一个可执行下一步，总控看板的就绪/等待/冲突状态与之一致；
+  旧单复用、重复提交、越地点确认均被服务层拒绝，设备不会被搬动两次。
+
+  数据库保留在 /tmp/devicehandover-demo/demo.sqlite3；可用以下方式复查 API：
+    TOKEN=<master token from /tmp/devicehandover-demo/demo.sqlite3>  # UserApiToken
+    curl -H 'Authorization: Token <token>' http://localhost:8000/api/events/device-demo/device-handover/board/

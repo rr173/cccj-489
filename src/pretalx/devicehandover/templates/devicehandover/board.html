@@ -1,0 +1,216 @@
+{% extends "orga/base.html" %}
+{% load i18n %}
+
+{% block extra_title %}{% translate "Device handover" %} :: {% endblock extra_title %}
+
+{% block content %}
+<h2>
+    {% translate "Device handover sheet" %}
+    <small class="text-muted">{{ request.event.name }} ·
+        {% if board.published_version %}{% blocktranslate with version=board.published_version %}agenda version {{ version }}{% endblocktranslate %}{% else %}{% translate "no published version yet" %}{% endif %}
+        · rev {{ board.board_revision }}
+    </small>
+    <a class="btn btn-outline-secondary btn-sm float-end"
+       href="{% url 'api:devicehandover_api:board' request.event.slug %}">JSON</a>
+</h2>
+
+<div class="row mb-3">
+    <div class="col-6 col-md-2"><div class="card"><div class="card-body py-2">
+        <div class="text-muted small">{% translate "Reports" %}</div>
+        <div class="h4 mb-0">{{ board.summary.total }}</div>
+    </div></div></div>
+    <div class="col-6 col-md-2"><div class="card border-success"><div class="card-body py-2">
+        <div class="text-muted small">{% translate "Ready" %}</div>
+        <div class="h4 mb-0 text-success">{{ board.summary.ready }}</div>
+    </div></div></div>
+    <div class="col-6 col-md-2"><div class="card border-warning"><div class="card-body py-2">
+        <div class="text-muted small">{% translate "Awaiting give" %}</div>
+        <div class="h4 mb-0 text-warning">{{ board.summary.waiting_give }}</div>
+    </div></div></div>
+    <div class="col-6 col-md-2"><div class="card border-info"><div class="card-body py-2">
+        <div class="text-muted small">{% translate "Awaiting receipt" %}</div>
+        <div class="h4 mb-0 text-info">{{ board.summary.waiting_receive }}</div>
+    </div></div></div>
+    <div class="col-6 col-md-2"><div class="card"><div class="card-body py-2">
+        <div class="text-muted small">{% translate "Awaiting continuation" %}</div>
+        <div class="h4 mb-0">{{ board.summary.waiting_continue }}</div>
+    </div></div></div>
+    <div class="col-6 col-md-2"><div class="card border-danger"><div class="card-body py-2">
+        <div class="text-muted small">{% translate "Conflicts" %}</div>
+        <div class="h4 mb-0 text-danger">{{ board.summary.conflict }}</div>
+    </div></div></div>
+</div>
+
+{% if board.summary.conflict %}
+<div class="alert alert-danger">
+    <strong>{% translate "Device time conflicts pending at master control." %}</strong>
+    {% translate "New warehouse hand-outs for conflicting arrangements are paused; returns and receipts can still be completed." %}
+</div>
+{% endif %}
+
+{% if is_master %}
+<div class="card mb-3">
+    <div class="card-header">{% translate "Master control" %}</div>
+    <div class="card-body">
+        <form method="post" action="{% url 'orga:devicehandover.manage' request.event.slug %}" class="row g-2 align-items-end">
+            {% csrf_token %}
+            <input type="hidden" name="form" value="device">
+            <div class="col-auto"><label class="form-label small">{% translate "Device number" %}</label>
+                <input name="code" class="form-control form-control-sm" placeholder="D-001" required></div>
+            <div class="col-auto"><label class="form-label small">{% translate "Label" %}</label>
+                <input name="label" class="form-control form-control-sm"></div>
+            <div class="col-auto"><button class="btn btn-primary btn-sm">{% translate "Add device" %}</button></div>
+        </form>
+        <hr>
+        <form method="post" action="{% url 'orga:devicehandover.manage' request.event.slug %}" class="row g-2 align-items-end">
+            {% csrf_token %}
+            <input type="hidden" name="form" value="handler">
+            <div class="col-auto"><label class="form-label small">{% translate "Organizer account email" %}</label>
+                <input name="user_email" type="email" class="form-control form-control-sm" required></div>
+            <div class="col-auto"><label class="form-label small">{% translate "Location" %}</label>
+                <select name="location_kind" class="form-select form-select-sm">
+                    <option value="warehouse">{% translate "Warehouse" %}</option>
+                    <option value="room">{% translate "Room" %}</option>
+                </select></div>
+            <div class="col-auto"><label class="form-label small">{% translate "Room" %}</label>
+                <select name="room_id" class="form-select form-select-sm">
+                    {% for room in rooms %}<option value="{{ room.pk }}">{{ room.name }}</option>{% endfor %}
+                </select></div>
+            <div class="col-auto"><button class="btn btn-primary btn-sm">{% translate "Designate handler" %}</button></div>
+        </form>
+        <hr>
+        <form method="post" action="{% url 'orga:devicehandover.manage' request.event.slug %}" class="row g-2 align-items-end">
+            {% csrf_token %}
+            <input type="hidden" name="form" value="assignment">
+            <div class="col-auto"><label class="form-label small">{% translate "Report code" %}</label>
+                <input name="submission_code" class="form-control form-control-sm" placeholder="ABC123" required></div>
+            <div class="col-auto"><label class="form-label small">{% translate "Device" %}</label>
+                <select name="device_id" class="form-select form-select-sm" required>
+                    {% for device in devices %}<option value="{{ device.pk }}">{{ device.code }}</option>{% endfor %}
+                </select></div>
+            <div class="col-auto"><button class="btn btn-success btn-sm">{% translate "Assign device" %}</button></div>
+            <div class="col-auto">
+                <form method="post" action="{% url 'orga:devicehandover.reconcile' request.event.slug %}">
+                    {% csrf_token %}
+                    <button class="btn btn-outline-secondary btn-sm">{% translate "Re-sync with published agenda" %}</button>
+                </form>
+            </div>
+        </form>
+        {% if handlers %}
+        <table class="table table-sm mt-3 mb-0">
+            <thead><tr><th>{% translate "Account" %}</th><th>{% translate "Location" %}</th><th></th></tr></thead>
+            <tbody>
+            {% for handler in handlers %}
+                <tr>
+                    <td>{{ handler.user.email }}</td>
+                    <td>{% if handler.location_kind == 'warehouse' %}{% translate "Warehouse" %}{% else %}{{ handler.room.name }}{% endif %}</td>
+                    <td class="text-end">
+                        <form method="post" action="{% url 'orga:devicehandover.manage' request.event.slug %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="form" value="remove_handler">
+                            <input type="hidden" name="handler_id" value="{{ handler.pk }}">
+                            <button class="btn btn-link btn-sm text-danger p-0">{% translate "Remove" %}</button>
+                        </form>
+                    </td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+
+{% if worklist.actions %}
+<div class="card mb-3 border-primary">
+    <div class="card-header bg-primary text-white">{% translate "Your next steps at this location" %}</div>
+    <div class="card-body p-0">
+        <table class="table table-hover mb-0">
+            <thead><tr><th>{% translate "Report" %}</th><th>{% translate "Device" %}</th><th>{% translate "Where/When" %}</th><th></th></tr></thead>
+            <tbody>
+            {% for item in worklist.actions %}
+                <tr>
+                    <td>{{ item.report.code }} · {{ item.report.title }}</td>
+                    <td><strong>{{ item.device.code }}</strong></td>
+                    <td>{{ item.plan.room_name }} · {{ item.plan.start }}</td>
+                    <td class="text-end">
+                        {% include "devicehandover/_action_button.html" with order=item %}
+                    </td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+<div class="card">
+    <div class="card-header">{% translate "Handover sheet" %}</div>
+    <div class="table-responsive">
+    <table class="table table-sm table-striped mb-0 align-middle">
+        <thead>
+        <tr>
+            <th>{% translate "Report" %}</th>
+            <th>{% translate "Device" %}</th>
+            <th>{% translate "Planned room/time" %}</th>
+            <th>{% translate "Status" %}</th>
+            <th>{% translate "Next step" %}</th>
+            <th></th>
+        </tr>
+        </thead>
+        <tbody>
+        {% for order in board.orders %}
+        <tr class="{% if order.conflict %}table-danger{% elif order.ready %}table-success{% endif %}">
+            <td>
+                <strong>{{ order.report.code }}</strong><br>
+                <small class="text-muted">{{ order.report.title }}</small>
+                {% if order.continuation_of %}<br><small class="text-muted">↳ {% translate "continues" %} {{ order.continuation_of }}</small>{% endif %}
+            </td>
+            <td><strong>{{ order.device.code }}</strong>{% if order.device.label %}<br><small>{{ order.device.label }}</small>{% endif %}</td>
+            <td>
+                {{ order.plan.room_name|default:"—" }}<br>
+                <small class="text-muted">{{ order.plan.start }} → {{ order.plan.end }}</small>
+            </td>
+            <td>
+                {% if order.ready %}<span class="badge bg-success">{% translate "Ready" %}</span>
+                {% elif order.phase == 'returned' %}<span class="badge bg-secondary">{% translate "Returned" %}</span>
+                {% elif order.phase == 'withdrawn' %}<span class="badge bg-dark">{% translate "Withdrawn" %}</span>
+                {% elif order.conflict %}<span class="badge bg-danger">{% translate "Conflict" %}</span>
+                {% else %}<span class="badge bg-warning text-dark">{{ order.phase }}</span>{% endif %}
+                {% if order.last_change %}<br><small class="text-muted">{{ order.last_change }}</small>{% endif %}
+            </td>
+            <td>
+                {% with nxt=order.next_action %}
+                    {% if nxt and nxt.action %}
+                        <span class="badge bg-info text-dark">{{ nxt.action }}</span>
+                        <small>{{ nxt.location.room_name|default:"warehouse" }}</small>
+                        {% if nxt.paused %}<br><span class="text-danger small">{% translate "paused: device conflict" %}</span>{% endif %}
+                    {% elif nxt and nxt.label == 'waiting_for_previous_session' %}
+                        <span class="text-muted small">{% translate "Waiting for previous session" %} {{ nxt.waiting_for }}</span>
+                    {% elif nxt and nxt.label == 'device_continues_to_next_session' %}
+                        <span class="text-muted small">{% translate "Stays for" %} {{ nxt.continues_to }}</span>
+                    {% else %}<span class="text-muted">—</span>{% endif %}
+                {% endwith %}
+            </td>
+            <td class="text-end">
+                {% if order.id in my_action_order_ids %}
+                    {% include "devicehandover/_action_button.html" with order=order %}
+                {% endif %}
+            </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="text-center text-muted py-4">
+            {% translate "No device assignments yet. Master control assigns devices to published reports." %}
+        </td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+</div>
+
+<p class="mt-3">
+    <a class="btn btn-outline-primary btn-sm" href="{% url 'api:devicehandover_api:sheet' request.event.slug %}">{% translate "Sheet API (JSON)" %}</a>
+    <a class="btn btn-outline-primary btn-sm" href="{% url 'api:devicehandover_api:board' request.event.slug %}">{% translate "Board API (JSON)" %}</a>
+    <a class="btn btn-outline-primary btn-sm" href="{% url 'api:devicehandover_api:my_actions' request.event.slug %}">{% translate "My actions API (JSON)" %}</a>
+</p>
+{% endblock content %}

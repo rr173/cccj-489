@@ -94,5 +94,11 @@ urlpatterns = [
     ),
     path("upload/", upload.UploadView.as_view(), name="upload"),
     path("events/<slug:event>/", include(event_router.urls)),
+    # Device handover sheet (numbered interpretation devices), updated with
+    # every published agenda version.
+    path(
+        "events/<slug:event>/device-handover/",
+        include("pretalx.devicehandover.api_urls"),
+    ),
     path("organisers/<slug:organiser>/", include(organiser_router.urls)),
 ]

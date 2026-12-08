@@ -1,0 +1,34 @@
+{% load i18n %}
+{% comment %}
+Renders the single executable confirmation button for an order.
+`order` is either a serialized sheet row (has `id`/`next_action`) or a
+location-worklist item (has `order_id`/`next_action`). The server-side
+service re-checks the acting handler's location and the sheet revision.
+{% endcomment %}
+{% with oid=order.id|default:order.order_id nxt=order.next_action %}
+{% if nxt and nxt.action == 'give' %}
+    <form method="post" action="{% url 'orga:devicehandover.give' request.event.slug oid %}" class="d-inline">
+        {% csrf_token %}
+        <input type="hidden" name="revision" value="{{ order.revision }}">
+        {% if nxt.step_token %}<input type="hidden" name="step_token" value="{{ nxt.step_token }}">{% endif %}
+        <button class="btn btn-warning btn-sm" {% if nxt.paused %}title="{% translate 'Paused: device time conflict' %}"{% endif %}>
+            {% if nxt.kind == 'return' %}{% translate "Confirm return hand-over" %}
+            {% elif nxt.kind == 'transfer' %}{% translate "Confirm hall hand-over" %}
+            {% else %}{% translate "Confirm hand-out" %}{% endif %}
+        </button>
+    </form>
+{% elif nxt and nxt.action == 'receive' %}
+    <form method="post" action="{% url 'orga:devicehandover.receive' request.event.slug oid %}" class="d-inline">
+        {% csrf_token %}
+        <input type="hidden" name="revision" value="{{ order.revision }}">
+        {% if nxt.step_token %}<input type="hidden" name="step_token" value="{{ nxt.step_token }}">{% endif %}
+        <button class="btn btn-success btn-sm">{% translate "Confirm receipt" %}</button>
+    </form>
+{% elif nxt and nxt.action == 'continue' %}
+    <form method="post" action="{% url 'orga:devicehandover.continue' request.event.slug oid %}" class="d-inline">
+        {% csrf_token %}
+        <input type="hidden" name="revision" value="{{ order.revision }}">
+        <button class="btn btn-primary btn-sm">{% translate "Confirm in-room continuation" %}</button>
+    </form>
+{% endif %}
+{% endwith %}
