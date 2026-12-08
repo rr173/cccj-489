@@ -29,7 +29,7 @@ classifiers = [
 
 dependencies = [
   "beautifulsoup4[lxml]~=4.13.0",
-  "bleach~=6.2.0",
+  "bleach>=6.2,<6.5",
   "celery~=5.5.0",
   "css_inline~=0.14.0",
   "csscompressor~=0.9.0",
